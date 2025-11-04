@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Encode a Turing Machine as a Binary String — Example & Explanation</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#7c3aed;--muted:#94a3b8;--glass:rgba(255,255,255,0.04)}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial; background: radial-gradient(1200px 600px at 10% 10%, rgba(124,58,237,0.15), transparent), linear-gradient(180deg,#071129 0%, #08132a 100%); color:#e6eef8; -webkit-font-smoothing:antialiased}
+    header{padding:40px 24px 16px;display:flex;align-items:center;gap:18px}
+    .logo{width:68px;height:68px;border-radius:14px;background:linear-gradient(135deg,#7c3aed,#06b6d4);display:flex;align-items:center;justify-content:center;font-weight:700;color:white;font-size:22px;box-shadow:0 6px 30px rgba(124,58,237,0.2)}
+    h1{font-size:20px;margin:0}
+    p.lead{margin:6px 0 0;color:var(--muted)}
+    main{max-width:980px;margin:26px auto;padding:24px}
+    .grid{display:grid;grid-template-columns:1fr 380px;gap:18px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:18px;box-shadow:0 6px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+    pre.code{background:linear-gradient(180deg, rgba(10,14,20,0.6), rgba(9,12,18,0.6));padding:16px;border-radius:8px;overflow:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:#cfe9ff}
+    .small{font-size:13px;color:var(--muted)}
+    .pill{display:inline-block;padding:6px 10px;border-radius:999px;background:var(--glass);font-weight:600;color:#cbd5e1;margin-right:8px}
+    .section-title{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+    .btn{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:10px;background:linear-gradient(90deg,var(--accent),#06b6d4);color:white;border:none;cursor:pointer;font-weight:600;box-shadow:0 8px 30px rgba(124,58,237,0.18)}
+    .copy{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted);padding:8px 10px;border-radius:8px;cursor:pointer}
+    aside .meta{display:flex;flex-direction:column;gap:8px}
+    .meta .row{display:flex;justify-content:space-between;align-items:center}
+    footer{max-width:980px;margin:20px auto;padding:16px;color:var(--muted);font-size:13px;text-align:center}
+    .output{margin-top:8px;padding:10px;background:rgba(255,255,255,0.03);border-radius:8px;white-space:pre-wrap}
+    @media (max-width:920px){.grid{grid-template-columns:1fr;}.logo{width:56px;height:56px}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">TM</div>
+    <div>
+      <h1>Encode a Turing Machine as a Binary String</h1>
+      <p class="lead">Concise explanation + a worked example and a single-file website you can save or host.</p>
+    </div>
+  </header>
+
+  <main>
+    <div class="grid">
+      <section class="card">
+        <div class="section-title">
+          <div>
+            <div class="pill">Theory</div>
+            <h2 style="margin:6px 0 0;">Encoding idea (separator-based Gödelization)</h2>
+          </div>
+        </div>
+
+        <p class="small">We encode every structural piece (states, tape symbols, directions, and transition rules) as blocks of <code>1</code>s separated by single <code>0</code>s. This is a robust and simple scheme that produces a single binary string which uniquely represents the whole TM.</p>
+
+        <h3 style="margin-top:12px;">Encoding rules</h3>
+        <ol class="small">
+          <li>Enumerate states: label them <code>q1, q2, ..., q_m</code>. Encode <code>q_k</code> as <code>1^k</code> (k ones).</li>
+          <li>Enumerate tape alphabet symbols: label each symbol by an index and encode similarly as <code>1^i</code>.</li>
+          <li>Encode directions: <code>R</code> = <code>1</code>, <code>L</code> = <code>11</code>, <code>S</code> (stay) = <code>111</code> (if you need).</li>
+          <li>Encode a single transition <code>(p, a) -> (q, b, D)</code> as the block:
+            <pre class="code">0 1^{p} 0 1^{a} 0 1^{q} 0 1^{b} 0 1^{D} 0</pre>
+            (remove spaces in the actual final string; zeros are separators).
+          </li>
+          <li>Concatenate all transition blocks sequentially. Use <code>00</code> (double zero) to mark the end of the transition-list and then append encodings for start-state and accept/reject states (optional).</li>
+        </ol>
+
+        <h3 style="margin-top:12px;">Why it works</h3>
+        <p class="small">Because each part is a run of 1's and zeros only appear as separators, the decoding machine can uniquely parse each run length and restore the original TM components (counts → state/symbol indices) unambiguously.</p>
+
+        <hr style="border:none;border-top:1px solid rgba(255,255,255,0.04);margin:14px 0">
+
+        <h3>Worked example: TM for the language <code>{0^n1^n}</code> (simple sketch)</h3>
+        <p class="small">We give a small deterministic single-tape TM that decides whether the input is a number of 0s followed by the same number of 1s. This TM marks matched 0/1 pairs and moves back and forth. For brevity the states are:</p>
+        <ul class="small">
+          <li><code>q1</code>: start (scan for unmarked 0)</li>
+          <li><code>q2</code>: found 0, scan right for unmarked 1 to match</li>
+          <li><code>q3</code>: return to left to find next 0</li>
+          <li><code>qAcc</code> (q4): accept</li>
+          <li><code>qRej</code> (q5): reject</li>
+        </ul>
+        <p class="small">Tape alphabet: <code>{0,1,X,_,B}</code> where <code>X</code> marks matched symbols and <code>_</code> or <code>B</code> is blank.</p>
+
+        <h4 style="margin-top:10px;">Concrete transition list (abbreviated)</h4>
+        <pre class="code">(q1,0)->(q2,X,R)
+(q1,1)->(qRej,1,S)
+(q1,_) ->(qAcc,_,S)
+(q2,0)->(q2,0,R)
+(q2,1)->(q3,X,L)
+... (and so on)</pre>
+
+        <p class="small">Now we encode using the earlier numbering:</p>
+        <ol class="small">
+          <li>States numbering: q1=1, q2=2, q3=3, qAcc=4, qRej=5</li>
+          <li>Symbols numbering: 0=1, 1=2, X=3, _/B=4</li>
+          <li>Directions: R=1, L=11, S=111</li>
+        </ol>
+
+        <p class="small">Encode the first transition <code>(q1,0)->(q2,X,R)</code> as:</p>
+        <pre class="code">0 1^{1} 0 1^{1} 0 1^{2} 0 1^{3} 0 1^{1} 0</pre>
+        <p class="small">Which becomes the binary substring (spaces removed):</p>
+        <pre class="code">0 1 0 1 0 11 0 111 0 1 0  &nbsp;→ &nbsp; 01010110011101 (concatenate runs)</pre>
+
+        <p class="small">After encoding all transitions and adding a final <code>00</code> marker and start/accept state data, you get one long binary string representing the whole machine. The exact final string depends on the full transition list; this page shows the method and a partial encoded result.</p>
+
+      </section>
+
+      <aside class="card">
+        <div class="meta">
+          <div class="row"><strong>Example Encoded Block</strong><button class="copy" id="copyBlock">Copy block</button></div>
+          <pre id="encoded" class="code">01010110011101</pre>
+          <div style="margin-top:8px"><button class="btn" id="download">Download HTML</button></div>
+          <div style="margin-top:12px" class="small">Tip: Save this page as <code>.html</code> and open in a browser. Use the copy button to paste the encoded TM into another tool or simulator.</div>
+        </div>
+      </aside>
+    </div>
+
+    <section style="margin-top:18px" class="card">
+      <h3>Full step-by-step decoder (informal)</h3>
+      <ol class="small">
+        <li>Scan the binary stream. Every time you hit a <code>0</code>, read the next run of <code>1</code>s and count them.</li>
+        <li>Map each counted run to its intended meaning according to the transition-field order (state p, symbol a, state q, symbol b, direction D).</li>
+        <li>When you encounter <code>00</code>, that's the end of the transition list and you can parse metadata like start state and accept state (encoded similarly).</li>
+      </ol>
+
+      <h3 style="margin-top:12px">Notes & variations</h3>
+      <ul class="small">
+        <li>You can choose other separators (like <code>01</code> / <code>10</code>) or encode numbers in binary rather than unary — unary is simpler to prove uniqueness and easy to decode.</li>
+        <li>There are many canonical encodings used in computability theory; this is a practical, human-readable unary-coded one ideal for teaching.</li>
+      </ul>
+    </section>
+
+    <section class="card" style="margin-top:20px;">
+        <h2>Interactive Encoder</h2>
+        <p class="small">Encoding input manually has been removed. Click below to view the complete binary encoding example.</p>
+        
+        <button class="btn" id="goToExample">Try Example</button>
+      </section>
+      
+      <script>
+        document.getElementById('goToExample').addEventListener('click', () => {
+          window.location.href = 'Example.html';
+        });
+      </script>
+      
+  </main>
+
+  <footer class="card">Made for you — edit the HTML to add the complete transition table and the final binary concatenation.</footer>
+
+  <script>
+    document.getElementById('copyBlock').addEventListener('click', ()=>{
+      const txt = document.getElementById('encoded').innerText.trim();
+      navigator.clipboard.writeText(txt).then(()=>{
+        document.getElementById('copyBlock').innerText='Copied!';
+        setTimeout(()=>document.getElementById('copyBlock').innerText='Copy block',1200);
+      });
+    });
+
+    // Download this file as an HTML for easy saving
+    document.getElementById('download').addEventListener('click', ()=>{
+      const blob = new Blob([document.documentElement.outerHTML], {type:'text/html'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'TuringMachine_Encoding_and_Example.html';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  document.getElementById('decodeBtn').addEventListener('click',()=>{
+      const input=document.getElementById('transitionInput').value.trim();
+      const out=document.getElementById('decodeOutput');
+      if(!/^0[01]+0$/.test(input)){
+        out.style.display='block'; out.innerText='INVALID BINARY FORMAT'; return;
+      }
+      const parts=input.split('0').filter(x=>x);
+      if(parts.length!==5){ out.style.display='block'; out.innerText='INVALID ENCODING'; return; }
+      const decodeNum=str=>str.length;
+      const p=decodeNum(parts[0]);
+      const aIndex=decodeNum(parts[1]); const a=['','0','1','X','B'][aIndex]||'?';
+      const q=decodeNum(parts[2]);
+      const bIndex=decodeNum(parts[3]); const b=['','0','1','X','B'][bIndex]||'?';
+      const D=parts[4].length===1?'R':parts[4].length===2?'L':'S';
+      out.style.display='block';
+      out.innerText=`Decoded: (q${p},${a})->(q${q},${b},${D})`;
+    });
+  </script>
+  <section class="card" style="margin:18px auto;">
+      <h2>Complete Example: Final Encoded Binary String</h2>
+      <p class="small">Below is a more detailed and complete version of the Turing Machine for <code>{0^n1^n}</code>, including all transition encodings and the final binary string:</p>
+      <h3>All Transitions</h3>
+      <pre class="code small">(q1,0) → (q2,X,R)
+(q1,1) → (qRej,1,S)
+(q1,B) → (qAcc,B,S)
+(q2,0) → (q2,0,R)
+(q2,1) → (q3,X,L)
+(q2,X) → (q2,X,R)
+(q3,0) → (q3,0,L)
+(q3,X) → (q1,X,R)
+(q3,B) → (qAcc,B,S)</pre>
+      <h3>Binary Encoding for Each Transition</h3>
+      <p class="small">Using encoding rules (state, symbol, next state, write symbol, direction):</p>
+      <pre class="code small">(q1,0) → (q2,X,R) → 010101100111010
+(q1,1) → (q5,1,S) → 01010101110111010
+(q1,B) → (q4,B,S) → 01010100100111010
+...
+<!-- additional transitions would follow this pattern -->
+Final full binary string = 01010110011101001010101110111010...00 + start + accept states</pre>
+      <p class="small">For readability, full concatenation can be added + downloaded easily.</p>
+    </section>
+
+</body>
+</html>

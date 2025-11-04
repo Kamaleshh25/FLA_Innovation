@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>TM Encoder — Encode / Decode Transition</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#7c3aed;--muted:#94a3b8}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:
+      radial-gradient(1200px 600px at 10% 10%, rgba(124,58,237,0.12), transparent),
+      linear-gradient(180deg,#071129 0%, #08132a 100%); color:#e6eef8}
+    .wrap{max-width:980px;margin:28px auto;padding:20px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:18px;margin-bottom:14px;border:1px solid rgba(255,255,255,0.03)}
+    h1{margin:0 0 8px;font-size:20px}
+    .row{display:flex;gap:10px;align-items:center}
+    input[type="text"]{flex:1;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:rgba(255,255,255,0.03);color:#e6eef8}
+    button.btn{padding:10px 14px;border-radius:8px;border:none;cursor:pointer;background:linear-gradient(90deg,#7c3aed,#06b6d4);color:white;font-weight:600}
+    .output{margin-top:12px;padding:12px;background:rgba(255,255,255,0.03);border-radius:8px;white-space:pre-wrap;color:#dbeafe}
+    .hint{color:var(--muted);font-size:13px;margin-top:6px}
+    .two{display:flex;gap:10px}
+    @media (max-width:720px){.two{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Encode / Decode a single TM transition</h1>
+      <div class="hint">Input format for encoding: <code>(q<number>,<symbol>)->(q<number>,<symbol>,<D>)</code>. Symbols allowed: <code>0</code>, <code>1</code>, <code>X</code>, <code>_</code> or <code>B</code>. Directions: <code>R</code>, <code>L</code>, <code>S</code>.</div>
+
+      <div style="margin-top:12px" class="two">
+        <div style="flex:1" class="card">
+          <div class="row">
+            <input id="transitionInput" type="text" placeholder="Example: (q1,0)->(q2,X,R)" />
+            <button id="encodeBtn" class="btn">Encode</button>
+            <button id="decodeBtn" class="btn">Decode</button>
+          </div>
+          <div id="stepOutput" class="output" style="display:none"></div>
+        </div>
+
+        <div style="width:320px" class="card">
+          <strong>Quick examples</strong>
+          <ul style="margin:8px 0 0 18px;color:#cbd5e1">
+            <li><code>(q1,0)->(q2,X,R)</code></li>
+            <li><code>(q2,1)->(q3,X,L)</code></li>
+            <li><code>(q3,B)->(qAcc,B,S)</code></li>
+            <li>Decode example binary: <code>01010110011101</code></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>How encoding works (reference)</h2>
+      <div class="hint">We use unary runs of <code>1</code>s and <code>0</code> as separator. Example block: <code>0 1^{p} 0 1^{a} 0 1^{q} 0 1^{b} 0 1^{D} 0</code>. This page will produce exactly that with no spaces.</div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  // Symbol -> numeric index mapping for unary encoding (1-based)
+  const SYMBOLS = ['0','1','X','B','_']; // B or _ both map (we'll treat both)
+  // Normalize symbol: accept '_' or 'B' -> 'B' internally
+  function normalizeSymbol(s){
+    if(s === '_' ) return 'B';
+    if(s === 'b' ) return 'B';
+    return s;
+  }
+
+  // Parse transition like "(q12,0)->(q3,X,R)" ignoring spaces
+  function parseTransition(str){
+    if(!str) return null;
+    const s = str.replace(/\s+/g,'');
+    // regex: \(q(Num),([01XB_])\)->\(q(Num),([01XB_]),([RLS])\)
+    const re = /^\(q(\d+),([01XBU_])\)->\(q(\d+),([01XBU_]),([RLS])\)$/i;
+    const m = s.match(re);
+    if(!m) return null;
+    const p = parseInt(m[1],10);
+    const a = normalizeSymbol(m[2].toUpperCase());
+    const q = parseInt(m[3],10);
+    const b = normalizeSymbol(m[4].toUpperCase());
+    const D = m[5].toUpperCase();
+    return {p,a,q,b,D};
+  }
+
+  // encode number N as unary '1'.repeat(N)
+  function unary(n){
+    if(n <= 0) return '';
+    return '1'.repeat(n);
+  }
+
+  // symbol -> unary index based on SYMBOLS array (1-based)
+  function symbolIndex(sym){
+    if(sym === '_' ) sym = 'B';
+    if(sym === 'B') return SYMBOLS.indexOf('B') + 1; // ensure index
+    const idx = SYMBOLS.indexOf(sym);
+    return idx >= 0 ? idx + 1 : null;
+  }
+
+  // Direction to unary
+  function dirUnary(D){
+    if(D === 'R') return unary(1);
+    if(D === 'L') return unary(2);
+    return unary(3); // S/stay
+  }
+
+  // Build the encoded block: 0 + p + 0 + a + 0 + q + 0 + b + 0 + D + 0
+  function encodeBlock({p,a,q,b,D}){
+    const pU = unary(p);
+    const ai = symbolIndex(a);
+    const aU = ai ? unary(ai) : null;
+    const qU = unary(q);
+    const bi = symbolIndex(b);
+    const bU = bi ? unary(bi) : null;
+    const dU = dirUnary(D);
+
+    if(!pU || !aU || !qU || !bU || !dU) return null;
+    // concatenate with '0' separators (leading and trailing zero)
+    return '0' + pU + '0' + aU + '0' + qU + '0' + bU + '0' + dU + '0';
+  }
+
+  // Decode a single encoded block (expects exactly p,a,q,b,D present)
+  function decodeBlock(encoded){
+    // require string of 0 and 1 and at least pattern 0...0
+    if(!/^[01]+$/.test(encoded)) return {error:'NOT_BINARY'};
+    // split by zeros and filter empty
+    const parts = encoded.split('0').filter(x=>x.length>0);
+    if(parts.length !== 5) return {error:'PARTS_COUNT', parts};
+    const [pU, aU, qU, bU, dU] = parts;
+    const p = pU.length;
+    const aIndex = aU.length;
+    const q = qU.length;
+    const bIndex = bU.length;
+    const dLen = dU.length;
+    const a = SYMBOLS[aIndex-1] || '?';
+    const b = SYMBOLS[bIndex-1] || '?';
+    const D = (dLen === 1) ? 'R' : (dLen === 2) ? 'L' : 'S';
+    return {p,a,q,b,D};
+  }
+
+  // UI elements
+  const input = document.getElementById('transitionInput');
+  const encodeBtn = document.getElementById('encodeBtn');
+  const decodeBtn = document.getElementById('decodeBtn');
+  const out = document.getElementById('stepOutput');
+
+  function show(text){
+    out.style.display = 'block';
+    out.textContent = text;
+  }
+
+  encodeBtn.addEventListener('click', ()=>{
+    const val = input.value || '';
+    const parsed = parseTransition(val);
+    if(!parsed){
+      show('INVALID ENTRY\n\nExpected: (q<number>,<symbol>)->(q<number>,<symbol>,<D>)\nSymbols: 0,1,X,_,B  Directions: R,L,S\nExample: (q1,0)->(q2,X,R)');
+      return;
+    }
+    // build encoding
+    const block = encodeBlock(parsed);
+    if(!block){
+      show('ERROR: could not encode (invalid symbol or state).');
+      return;
+    }
+    // step-by-step explanation
+    const pU = unary(parsed.p);
+    const aIdx = symbolIndex(parsed.a);
+    const aU = unary(aIdx);
+    const qU = unary(parsed.q);
+    const bIdx = symbolIndex(parsed.b);
+    const bU = unary(bIdx);
+    const dU = dirUnary(parsed.D);
+
+    const lines = [];
+    lines.push(`Input transition: (q${parsed.p}, ${parsed.a}) -> (q${parsed.q}, ${parsed.b}, ${parsed.D})`);
+    lines.push('');
+    lines.push(`Step-by-step unary conversion:`);
+    lines.push(`State p = q${parsed.p} --> ${pU.length} ones -> "${pU}"`);
+    lines.push(`Symbol a = ${parsed.a} --> index ${aIdx} --> "${aU}"`);
+    lines.push(`State q = q${parsed.q} --> ${qU.length} ones -> "${qU}"`);
+    lines.push(`Write b = ${parsed.b} --> index ${bIdx} --> "${bU}"`);
+    lines.push(`Direction D = ${parsed.D} --> "${dU}"`);
+    lines.push('');
+    lines.push(`Final encoded block (zeros are separators):`);
+    // show with separators spaces and final compact
+    const spaced = ['0', pU, '0', aU, '0', qU, '0', bU, '0', dU, '0'].join(' ');
+    lines.push(spaced);
+    lines.push('');
+    lines.push(`Compact binary (no spaces):`);
+    lines.push(block);
+    show(lines.join('\n'));
+  });
+
+  decodeBtn.addEventListener('click', ()=>{
+    const val = (input.value || '').trim();
+    // Accept either with or without spaces; normalize to remove spaces
+    const s = val.replace(/\s+/g,'');
+    // Quick check: must be only 0 and 1 and must start and end with 0 for our block
+    if(!/^[01]+$/.test(s)){
+      show('INVALID ENTRY for decode. Please paste a unary binary block like:\n01010110011101');
+      return;
+    }
+    // ensure starts and ends with 0 (our encoder uses leading/trailing 0)
+    if(s[0] !== '0' || s[s.length-1] !== '0'){
+      show('INVALID ENCODING: expected leading and trailing 0 separators.');
+      return;
+    }
+    const decoded = decodeBlock(s);
+    if(decoded.error){
+      show('INVALID ENCODING: could not decode (parts count mismatch).');
+      return;
+    }
+    show(`Decoded transition:\n(q${decoded.p}, ${decoded.a}) -> (q${decoded.q}, ${decoded.b}, ${decoded.D})`);
+  });
+
+  // allow Enter key to trigger Encode
+  input.addEventListener('keydown', (e)=>{
+    if(e.key === 'Enter'){
+      // prefer encode with Enter
+      encodeBtn.click();
+      e.preventDefault();
+    }
+  });
+
+})();
+</script>
+</body>
+</html>
